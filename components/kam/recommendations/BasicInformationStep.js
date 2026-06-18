@@ -1,7 +1,7 @@
 import { FiArrowLeft, FiArrowRight, FiUser } from "react-icons/fi";
 import FormField from "./FormField";
 
-export default function BasicInformationStep({ form, onChange, onSave, onNext }) {
+export default function BasicInformationStep({ form, handledByEmail, onChange, onSave, onNext }) {
   return (
     <>
       <section className="form-card">
@@ -9,7 +9,16 @@ export default function BasicInformationStep({ form, onChange, onSave, onNext })
           <h2>Step 1: Basic Information</h2>
           <p>Provide expected volume and routing information to calculate initial viability.</p>
         </div>
-        <FormField label="Account Name" name="accountName" required placeholder="Enter legally registered company name" value={form.accountName} onChange={onChange} />
+        <FormField
+          label="Account Name"
+          name="accountName"
+          required
+          placeholder="Enter legally registered company name"
+          value={form.accountName}
+          onChange={onChange}
+          pattern="^(?=.*[^\d\s]).+$"
+          title="Account name cannot consist only of numbers."
+        />
         <FormField label="Primary Address" name="primaryAddress" required>
           <textarea name="primaryAddress" placeholder="Street address, building, suite" value={form.primaryAddress} onChange={onChange} required />
         </FormField>
@@ -44,7 +53,7 @@ export default function BasicInformationStep({ form, onChange, onSave, onNext })
             </select>
           </FormField>
           <FormField label="Handled By (KAM)" className="handled-field">
-            <div><FiUser /> Auto-filled: Sarah Jenkins (Senior KAM)</div>
+            <div><FiUser /> Auto-filled: {handledByEmail}</div>
           </FormField>
         </div>
         <div className="form-actions">

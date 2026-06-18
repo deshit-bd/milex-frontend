@@ -4,17 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "@/components/kam/Sidebar";
 import Topbar from "@/components/kam/Topbar";
-import { fetchDatabase } from "@/lib/database";
-
-function isKamTask(record) {
-  return [
-    "OFFER DELIVERED (PENDING AGREEMENT)",
-    "CLIENT ACCEPTED OFFER (PENDING AGREEMENT)",
-    "PENDING_PROFILE",
-    "FINAL PROFILE DATA",
-    "CLIENT FINAL DATA UPDATE",
-  ].includes(record.status);
-}
+import { fetchDatabase, getRoleQueueRecords } from "@/lib/database";
 
 export default function KamTasksPage({ session }) {
   const router = useRouter();
@@ -22,7 +12,7 @@ export default function KamTasksPage({ session }) {
 
   useEffect(() => {
     fetchDatabase().then((db) => {
-      setRecords((db.records || []).filter(isKamTask));
+      setRecords(getRoleQueueRecords(db.records || [], "KAM"));
     });
   }, []);
 

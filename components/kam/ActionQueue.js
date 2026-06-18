@@ -3,17 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FiClock } from "react-icons/fi";
-import { fetchDatabase } from "@/lib/database";
-
-function isKamTask(record) {
-  return [
-    "OFFER DELIVERED (PENDING AGREEMENT)",
-    "CLIENT ACCEPTED OFFER (PENDING AGREEMENT)",
-    "PENDING_PROFILE",
-    "FINAL PROFILE DATA",
-    "CLIENT FINAL DATA UPDATE",
-  ].includes(record.status);
-}
+import { fetchDatabase, getRoleQueueRecords } from "@/lib/database";
 
 export default function ActionQueue() {
   const router = useRouter();
@@ -21,7 +11,7 @@ export default function ActionQueue() {
 
   useEffect(() => {
     fetchDatabase().then((db) => {
-      setRecords((db.records || []).filter(isKamTask));
+      setRecords(getRoleQueueRecords(db.records || [], "KAM"));
     });
   }, []);
 
@@ -29,7 +19,7 @@ export default function ActionQueue() {
     <section className="queue-card">
       <header>
         <div><FiClock /><strong>Action Required Queue</strong></div>
-        <button type="button" onClick={() => router.push("/kam/tasks")}>View All</button>
+        <button type="button" onClick={() => router.push("/kam/customers?view=pipeline")}>View All</button>
       </header>
       {records.length ? (
         <div className="sales-queue-item">

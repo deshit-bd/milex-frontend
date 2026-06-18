@@ -26,10 +26,19 @@ export default function AccountInfo({ record }) {
 
   return (
     <>
-      <section className="account-info-card">
+      <section className="account-info-card print-account-info">
         <header>
           <h2><FiBriefcase /> Initial Account Info</h2>
-          <button type="button" onClick={() => window.print()}><FiPrinter /> Print Form</button>
+          <button type="button" onClick={() => {
+            const cleanup = () => {
+              document.body.classList.remove("printing-account-info");
+              window.removeEventListener("afterprint", cleanup);
+            };
+
+            document.body.classList.add("printing-account-info");
+            window.addEventListener("afterprint", cleanup);
+            window.print();
+          }}><FiPrinter /> Print Form</button>
         </header>
         <div className="account-info-grid">
           <div><strong>ADDRESS</strong><p>{record.address}</p></div>

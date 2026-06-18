@@ -15,7 +15,7 @@ export default function RecommendationPage({ session }) {
       <section className="portal-content">
         <Topbar session={session} />
         <div className="recommendation-body">
-          <RecommendationForm onCustomerCodeChange={setCustomerCode} />
+          <RecommendationForm session={session} onCustomerCodeChange={setCustomerCode} />
           <RegistryCard customerCode={customerCode} />
         </div>
       </section>

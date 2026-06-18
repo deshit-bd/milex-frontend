@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getSalesRecordsFromServer } from "@/lib/workflow";
+import { fetchDatabase, getRoleQueueRecords } from "@/lib/database";
 
 export default function RecordsTable() {
   const router = useRouter();
   const [records, setRecords] = useState([]);
 
   useEffect(() => {
-    getSalesRecordsFromServer().then((serverRecords) => {
-      setRecords(serverRecords);
+    fetchDatabase().then((db) => {
+      setRecords(getRoleQueueRecords(db.records || [], "Sales Coordinator"));
     });
   }, []);
 

@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FiClock } from "react-icons/fi";
-import { RATE_ACTION_KEY } from "@/components/sales/record/recordData";
-import { fetchDatabase, readRecords } from "@/lib/database";
+import { fetchDatabase, getRoleQueueRecords } from "@/lib/database";
 
 export default function LineManagerQueue() {
   const router = useRouter();
@@ -13,10 +12,8 @@ export default function LineManagerQueue() {
   useEffect(() => {
     async function loadQueue() {
       const db = await fetchDatabase();
-      const records = db.apiError ? readRecords() : db.records || [];
-      const pendingRecord = records.find(
-        (record) => record.status === "PENDING LM APPROVAL" || record.status === "PENDING RATE APPROVAL"
-      );
+      const records = db.apiError ? [] : db.records || [];
+      const pendingRecord = getRoleQueueRecords(records, "Line Manager")[0];
       if (pendingRecord) {
         setItem({
           identifier: pendingRecord.identifier,
@@ -25,16 +22,7 @@ export default function LineManagerQueue() {
         });
         return;
       }
-      if (!db.apiError) return;
-      const forwardedRate = localStorage.getItem(RATE_ACTION_KEY);
-      if (!forwardedRate) return;
-      const parsedRate = JSON.parse(forwardedRate);
-      if (!parsedRate.accountName) return;
-      setItem({
-        identifier: parsedRate.identifier,
-        accountName: parsedRate.accountName || "",
-        queueStatus: "Pending Rate Approval",
-      });
+      setItem(null);
     }
     loadQueue();
   }, []);
@@ -48,7 +36,7 @@ export default function LineManagerQueue() {
     <section className="queue-card sales-queue">
       <header>
         <div><FiClock /><strong>Action Required Queue</strong></div>
-        <button type="button">View All</button>
+        <button type="button" onClick={() => router.push("/line-manager/customers?view=pipeline")}>View All</button>
       </header>
       {item ? (
         <article className="sales-queue-item">

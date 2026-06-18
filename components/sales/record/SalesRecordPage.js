@@ -5,21 +5,27 @@ import { FiTag } from "react-icons/fi";
 import Topbar from "@/components/kam/Topbar";
 import SalesSidebar from "../SalesSidebar";
 import AccountInfo from "./AccountInfo";
-import AuditTrail from "./AuditTrail";
+import ProcessAuditTrail from "@/components/shared/ProcessAuditTrail";
 import RateActionBox from "./RateActionBox";
 import ForwardedRateStatusBox from "./ForwardedRateStatusBox";
 import ApprovedOfferActions from "./ApprovedOfferActions";
-import ClientFinalizationPanel from "./ClientFinalizationPanel";
 import { fetchDatabase } from "@/lib/database";
 import { SAMPLE_RECORD_DETAIL } from "./recordData";
+import ActiveSupportingDocuments from "@/components/shared/ActiveSupportingDocuments";
 
-function getApprovedStatus(finalizationStage, offerDelivered, customerAccepted) {
-  if (finalizationStage === "activated") return "PROFILE ACTIVATED";
-  if (finalizationStage === "documents") return "CLIENT FINAL DATA UPDATE";
-  if (finalizationStage === "final-profile") return "PENDING_PROFILE";
-  if (finalizationStage === "client-rejected") return "OFFER REJECTED (REVISION REQUIRED)";
-  if (customerAccepted) return "CLIENT ACCEPTED OFFER (PENDING AGREEMENT)";
-  if (offerDelivered) return "OFFER DELIVERED (WAITING CUSTOMER RESPONSE)";
+function getApprovedStatus(record) {
+  const ws = record.workflowState || "";
+  const status = record.status || "";
+
+  if (ws === "ACTIVE") return "PROFILE ACTIVATED";
+  if (ws === "PENDING_PROFILE") {
+    if (status === "CLIENT FINAL DATA UPDATE") return "CLIENT FINAL DATA UPDATE";
+    return "PENDING_PROFILE";
+  }
+  if (ws === "OFFER_DELIVERED") {
+    if (status?.includes("CLIENT ACCEPTED")) return "CLIENT ACCEPTED OFFER (PENDING AGREEMENT)";
+    return "OFFER DELIVERED (PENDING AGREEMENT)";
+  }
   return "APPROVED (PENDING OFFER LETTER)";
 }
 
@@ -66,50 +72,85 @@ export default function SalesRecordPage({ session, recordId }) {
   const [rateForwarded, setRateForwarded] = useState(false);
   const [revisionNote, setRevisionNote] = useState("");
   const [customerAccepted, setCustomerAccepted] = useState(false);
+  const [auditTrail, setAuditTrail] = useState([]);
+  const [previousRateAction, setPreviousRateAction] = useState(null);
+
+  async function loadRecord() {
+    const db = await fetchDatabase();
+    const currentRecord = (db.records || []).find((item) => item.identifier === recordId) || {};
+    const parsedApproval = currentRecord.lineManagerApproval || null;
+    const parsedOfferDocument = currentRecord.offerDocument || null;
+    const parsedFinalization = currentRecord.finalization || null;
+    const status = currentRecord.status || "";
+    const workflowState = currentRecord.workflowState || "";
+
+    // Use backend workflowState as the primary source of truth
+    const isPendingRate = workflowState === "PENDING_RATE";
+    const isPendingApproval = workflowState === "PENDING_APPROVAL" || status === "PENDING LM APPROVAL";
+    const isApprovedState = workflowState === "APPROVED_PENDING_OFFER" || workflowState === "OFFER_DELIVERED" || workflowState === "PENDING_PROFILE" || workflowState === "ACTIVE";
+    const clientRejected = isPendingRate && parsedFinalization?.stage === "client-rejected";
+
+    // LM revision: approval says Revision Requested AND we're back to PENDING_RATE (not re-forwarded yet)
+    const isLmRevision = parsedApproval?.status === "Revision Requested" && !isPendingApproval && isPendingRate;
+    // Client rejection: client rejected AND SC has not yet re-forwarded a new rate
+    const isClientRejectionPending = clientRejected && !isPendingApproval && isPendingRate;
+    const isRevisionRequested = isLmRevision || isClientRejectionPending;
+
+    const hasDeliveredOffer =
+      workflowState === "OFFER_DELIVERED" ||
+      workflowState === "PENDING_PROFILE" ||
+      workflowState === "ACTIVE";
+    const hasCustomerAccepted =
+      workflowState === "PENDING_PROFILE" ||
+      workflowState === "ACTIVE";
+
+    setApproved(isApprovedState && !clientRejected);
+    setRevisionRequested(isRevisionRequested);
+    setRevisionNote(
+      // Backend always keeps the latest rejection note in revisionNote
+      // (cleared on forwardRate/approve, set on LM reject or client reject)
+      currentRecord.revisionNote || parsedApproval?.note || parsedFinalization?.rejectReason || ""
+    );
+    // rateForwarded = true only when actually waiting for LM (PENDING_APPROVAL state)
+    setRateForwarded(isPendingApproval);
+    setOfferDelivered(hasDeliveredOffer);
+    setCustomerAccepted(hasCustomerAccepted);
+    // Only store meaningful post-offer finalization stages (ignore stale client-rejected)
+    const meaningfulStage = ["final-profile", "documents", "activated"].includes(parsedFinalization?.stage)
+      ? parsedFinalization.stage
+      : "";
+    setFinalizationStage(meaningfulStage);
+    setRecord(buildRecordDetail(currentRecord));
+    setAuditTrail(currentRecord.auditTrail || []);
+    const lastForwarded = currentRecord.auditTrail?.find((entry) => entry.action === "RATE_FORWARDED");
+    setPreviousRateAction(lastForwarded?.details || null);
+  }
 
   useEffect(() => {
     window.scrollTo(0, 0);
     document.querySelector(".record-body")?.scrollTo(0, 0);
-    async function loadRecord() {
-      const db = await fetchDatabase();
-      const currentRecord = (db.records || []).find((item) => item.identifier === recordId) || {};
-      const parsedApproval = currentRecord.lineManagerApproval || null;
-      const parsedRateAction = currentRecord.rateAction || null;
-      const parsedOfferDocument = currentRecord.offerDocument || null;
-      const parsedFinalization = currentRecord.finalization || null;
-      const status = currentRecord.status || "";
-      const hasDeliveredOffer =
-        Boolean(parsedOfferDocument) ||
-        status.includes("OFFER DELIVERED") ||
-        status.includes("CLIENT ACCEPTED") ||
-        Boolean(parsedFinalization);
-      const hasCustomerAccepted =
-        Boolean(parsedOfferDocument?.clientAccepted) ||
-        status.includes("CLIENT ACCEPTED") ||
-        Boolean(parsedFinalization);
-      const clientRejected = parsedFinalization?.stage === "client-rejected" || status === "OFFER REJECTED (REVISION REQUIRED)";
-      setApproved(Boolean((parsedApproval?.status === "Approved" || currentRecord.status?.startsWith("APPROVED")) && !clientRejected));
-      setRevisionRequested(Boolean(parsedApproval?.status === "Revision Requested" || currentRecord.status === "REVISION REQUESTED BY LM" || clientRejected));
-      setRevisionNote(parsedApproval?.note || currentRecord.revisionNote || currentRecord.finalization?.rejectReason || currentRecord.offerRejectReason || "");
-      setRateForwarded(Boolean(parsedRateAction));
-      setOfferDelivered(hasDeliveredOffer);
-      setCustomerAccepted(hasCustomerAccepted);
-      setFinalizationStage(parsedFinalization?.stage || "");
-      setRecord(buildRecordDetail(currentRecord));
-    }
     loadRecord();
   }, [recordId]);
 
   function handleDocumentGenerated() {
-    setOfferDelivered(true);
+    loadRecord();
   }
 
   function handleCustomerAccepted() {
     setCustomerAccepted(true);
+    loadRecord();
   }
 
   function handleFinalizationChange(finalization) {
     setRecord((current) => ({ ...current, finalization }));
+    if (finalization?.stage === "client-rejected") {
+      setApproved(false);
+      setRevisionRequested(true);
+      setRevisionNote(finalization.rejectReason || "");
+      setOfferDelivered(false);
+      setCustomerAccepted(false);
+    }
+    loadRecord();
   }
 
   return (
@@ -122,19 +163,15 @@ export default function SalesRecordPage({ session, recordId }) {
             <div>
               <h1>{record.accountName}</h1>
               <span><FiTag /> {record.identifier}</span>
-              {approved && <span className="rate-reference"><FiTag /> REF-{record.identifier}</span>}
+              {record.revisionCount > 0 && <span className="rate-reference"><FiTag /> R{record.revisionCount}-{record.identifier}</span>}
             </div>
-            <strong>{approved ? getApprovedStatus(finalizationStage, offerDelivered, customerAccepted) : revisionRequested ? "REVISION REQUESTED BY LM" : rateForwarded ? "PENDING LM APPROVAL" : "PENDING RATE PREPARATION"}</strong>
+            <strong>{approved ? getApprovedStatus(record) : revisionRequested ? (record.lineManagerApproval?.status === "Revision Requested" ? "REVISION REQUESTED BY LM" : "OFFER REJECTED (REVISION REQUIRED)") : rateForwarded ? "PENDING LM APPROVAL" : "PENDING RATE PREPARATION"}</strong>
           </section>
           <div className="record-layout">
             <div>
               <AccountInfo record={record} />
-              {approved && finalizationStage && finalizationStage !== "client-decision" && (
-                <ClientFinalizationPanel
-                  record={record}
-                  onStageChange={setFinalizationStage}
-                  onFinalizationChange={handleFinalizationChange}
-                />
+              {record.workflowState === "ACTIVE" && (
+                <ActiveSupportingDocuments documents={record.documents || []} />
               )}
             </div>
             <aside>
@@ -147,16 +184,17 @@ export default function SalesRecordPage({ session, recordId }) {
               ) : revisionRequested ? (
                 <RateActionBox
                   record={record}
-                  existingRateAction={record.rateAction}
+                  existingRateAction={record.rateAction || previousRateAction}
                   initialRevisionNote={revisionNote || "Line Manager requested a revision. Please update the rate and forward it again."}
-                  onForward={() => { setRateForwarded(true); setRevisionRequested(false); }}
+                  isClientRejection={record.finalization?.stage === "client-rejected" && record.lineManagerApproval?.status !== "Revision Requested"}
+                  onForward={loadRecord}
                 />
               ) : rateForwarded ? (
                 <ForwardedRateStatusBox record={record} />
               ) : (
-                <RateActionBox record={record} existingRateAction={record.rateAction} onForward={() => setRateForwarded(true)} />
+                <RateActionBox record={record} existingRateAction={record.rateAction || previousRateAction} onForward={loadRecord} />
               )}
-              <AuditTrail approved={approved} revisionRequested={revisionRequested} revisionNote={revisionNote} rateForwarded={rateForwarded} finalizationStage={finalizationStage} offerDelivered={offerDelivered} />
+              <ProcessAuditTrail auditTrail={auditTrail} />
             </aside>
           </div>
         </div>

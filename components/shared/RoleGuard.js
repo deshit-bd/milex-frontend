@@ -2,26 +2,51 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getCurrentSession, getRoleRoute } from "@/lib/auth";
+import { getRoleRoute, validateSession } from "@/lib/auth";
 
-export default function RoleGuard({ allowedRole, blockedRole, children }) {
+let validatedSession = null;
+
+function canAccess(session, allowedRole, allowedRoles, blockedRole) {
+  const roleAllowed =
+    !allowedRole && !allowedRoles
+      ? true
+      : session &&
+        (session.role === allowedRole || allowedRoles?.includes(session.role));
+  return Boolean(
+    session &&
+    roleAllowed &&
+    (!blockedRole || session.role !== blockedRole)
+  );
+}
+
+export default function RoleGuard({ allowedRole, allowedRoles, blockedRole, children }) {
   const router = useRouter();
-  const [session, setSession] = useState(null);
+  const [session, setSession] = useState(() =>
+    canAccess(validatedSession, allowedRole, allowedRoles, blockedRole) ? validatedSession : null
+  );
 
   useEffect(() => {
-    const activeSession = getCurrentSession();
-    const denied =
-      !activeSession ||
-      (allowedRole && activeSession.role !== allowedRole) ||
-      (blockedRole && activeSession.role === blockedRole);
+    let active = true;
 
-    if (denied) {
-      router.replace(getRoleRoute(activeSession));
-      return;
+    async function checkAccess() {
+      const activeSession = await validateSession();
+      if (!active) return;
+
+      if (!canAccess(activeSession, allowedRole, allowedRoles, blockedRole)) {
+        validatedSession = activeSession;
+        router.replace(getRoleRoute(activeSession));
+        return;
+      }
+
+      validatedSession = activeSession;
+      setSession(activeSession);
     }
 
-    setSession(activeSession);
-  }, [allowedRole, blockedRole, router]);
+    checkAccess();
+    return () => {
+      active = false;
+    };
+  }, [allowedRole, allowedRoles, blockedRole, router]);
 
   return session ? children(session) : <main className="route-loader">Loading...</main>;
 }

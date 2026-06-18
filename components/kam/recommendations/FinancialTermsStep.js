@@ -2,6 +2,8 @@ import { FiArrowLeft, FiArrowRight, FiInfo } from "react-icons/fi";
 import FormField from "./FormField";
 
 export default function FinancialTermsStep({ form, onChange, onSave, onNext, onPrevious }) {
+  const isCredit = form.accountType === "Credit";
+
   return (
     <>
       <section className="action-alert">
@@ -17,8 +19,8 @@ export default function FinancialTermsStep({ form, onChange, onSave, onNext, onP
           <p>Provide expected volume and routing information to calculate initial viability.</p>
         </div>
         <div className="financial-fields">
-          <FormField label="Account Type" name="accountType">
-            <select name="accountType" value={form.accountType} onChange={onChange}>
+          <FormField label="Account Type" name="accountType" required>
+            <select name="accountType" value={form.accountType} onChange={onChange} required>
               <option value="">Select Payment Term</option>
               <option>Cash</option>
               <option>Credit</option>
@@ -26,11 +28,33 @@ export default function FinancialTermsStep({ form, onChange, onSave, onNext, onP
             </select>
           </FormField>
           <div className="field-grid">
-            <FormField label="Credit Limit" name="creditLimit" required>
-              <div className="unit-input"><input name="creditLimit" type="number" min="0" placeholder="0.00" value={form.creditLimit} onChange={onChange} required /><span>TK</span></div>
+            <FormField label="Credit Limit" name="creditLimit" required={isCredit}>
+              <div className="unit-input">
+                <input
+                  name="creditLimit"
+                  type="number"
+                  min="0"
+                  placeholder="0.00"
+                  value={form.creditLimit}
+                  onChange={onChange}
+                  required={isCredit}
+                />
+                <span>TK</span>
+              </div>
             </FormField>
-            <FormField label="Credit Period" name="creditPeriod" required>
-              <div className="unit-input"><input name="creditPeriod" type="number" min="0" placeholder="0" value={form.creditPeriod} onChange={onChange} required /><span>Days</span></div>
+            <FormField label="Credit Period" name="creditPeriod" required={isCredit}>
+              <div className="unit-input">
+                <input
+                  name="creditPeriod"
+                  type="number"
+                  min="0"
+                  placeholder="0"
+                  value={form.creditPeriod}
+                  onChange={onChange}
+                  required={isCredit}
+                />
+                <span>Days</span>
+              </div>
             </FormField>
           </div>
           <div className="field-help-grid">

@@ -4,10 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FiClock } from "react-icons/fi";
 import Swal from "sweetalert2";
-import { fetchDatabase, readRecords } from "@/lib/database";
-
-const SUBMITTED_KEY = "milex.kam.recommendation.submitted";
-const SALES_QUEUE_KEY = "milex.sales.queue";
+import { fetchDatabase, getRoleQueueRecords } from "@/lib/database";
 
 export default function SalesQueue() {
   const router = useRouter();
@@ -16,12 +13,8 @@ export default function SalesQueue() {
   useEffect(() => {
     async function loadQueue() {
       const db = await fetchDatabase();
-      const storedQueue = localStorage.getItem(SALES_QUEUE_KEY);
-      const submission = localStorage.getItem(SUBMITTED_KEY);
-      const records = db.apiError ? readRecords() : db.records || [];
-      const pendingRecord = records.find((record) =>
-        ["PENDING RATE PREPARATION", "REVISION REQUESTED BY LM", "CLIENT FINAL DATA UPDATE", "FINAL PROFILE DATA"].includes(record.status)
-      );
+      const records = db.apiError ? [] : db.records || [];
+      const pendingRecord = getRoleQueueRecords(records, "Sales Coordinator")[0];
       if (pendingRecord) {
         setItem({
           accountName: pendingRecord.accountName,
@@ -31,18 +24,7 @@ export default function SalesQueue() {
         });
         return;
       }
-      if (db.apiError && storedQueue) {
-        setItem(JSON.parse(storedQueue));
-        return;
-      }
-      if (db.apiError && submission) {
-        const parsed = JSON.parse(submission);
-        setItem({
-          accountName: parsed.accountName || "",
-          customerCode: parsed.identifier,
-          queueStatus: "Pending Rate Preparation",
-        });
-      }
+      setItem(null);
     }
     loadQueue();
   }, []);
@@ -64,7 +46,7 @@ export default function SalesQueue() {
     <section className="queue-card sales-queue">
       <header>
         <div><FiClock /><strong>Action Required Queue</strong></div>
-        <button type="button">View All</button>
+        <button type="button" onClick={() => router.push("/sales/customers?view=pipeline")}>View All</button>
       </header>
       {item ? (
         <article className="sales-queue-item">

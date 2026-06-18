@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getLineManagerRecordsFromServer } from "@/lib/workflow";
+import { fetchDatabase, getRoleQueueRecords } from "@/lib/database";
 
 export default function LineManagerRecordsTable() {
   const router = useRouter();
   const [records, setRecords] = useState([]);
 
   useEffect(() => {
-    getLineManagerRecordsFromServer().then((serverRecords) => {
-      setRecords(serverRecords);
+    fetchDatabase().then((db) => {
+      setRecords(getRoleQueueRecords(db.records || [], "Line Manager"));
     });
   }, []);
 

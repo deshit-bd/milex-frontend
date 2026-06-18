@@ -1,19 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { FiCheckCircle, FiFileText, FiMail } from "react-icons/fi";
+import { FiArrowRight, FiCheckCircle, FiFileText, FiMail } from "react-icons/fi";
 import Swal from "sweetalert2";
 import OfferLetterPreview from "./OfferLetterPreview";
-import { updateRecordStatusOnServer } from "@/lib/database";
+import { generateOfferOnServer } from "@/lib/database";
 
 export default function ApprovedOfferActions({ record, offerSent = false, onDocumentGenerated }) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const effectiveOfferSent =
-    offerSent ||
+    (offerSent ||
     Boolean(record.offerDocument) ||
     (record.status || "").includes("OFFER DELIVERED") ||
     (record.status || "").includes("CLIENT ACCEPTED") ||
-    Boolean(record.finalization);
+    ["final-profile", "documents", "activated"].includes(record.finalization?.stage)) &&
+    record.workflowState !== "APPROVED_PENDING_OFFER" &&
+    (record.status || "") !== "APPROVED (PENDING OFFER LETTER)";
 
   async function generateOfferLetter() {
     const payload = {
@@ -24,35 +26,24 @@ export default function ApprovedOfferActions({ record, offerSent = false, onDocu
       clientAccepted: false,
       generatedAt: new Date().toISOString(),
     };
-    await updateRecordStatusOnServer(record.identifier, "OFFER DELIVERED (PENDING AGREEMENT)", "warning", {
-      accountName: record.accountName,
-      revision: "New",
-      offerDocument: payload,
-    });
-    onDocumentGenerated?.(payload);
+    const result = await generateOfferOnServer(record.identifier);
+    if (!result.ok) {
+      Swal.fire({ icon: "error", title: "Offer generation failed", text: result.error, confirmButtonColor: "#078b4d" });
+      return;
+    }
+    onDocumentGenerated?.(result.offerDocument || payload);
     setPreviewOpen(true);
   }
 
-  async function generateAgreement() {
-    const payload = {
-      ...(record.offerDocument || {}),
-      identifier: record.identifier,
-      accountName: record.accountName,
-      agreementGenerated: true,
-      agreementGeneratedAt: new Date().toISOString(),
-    };
-    await updateRecordStatusOnServer(record.identifier, "OFFER DELIVERED (PENDING AGREEMENT)", "warning", {
-      accountName: record.accountName,
-      revision: "New",
-      offerDocument: payload,
-    });
-    onDocumentGenerated?.(payload);
-    Swal.fire({
-      icon: "success",
-      title: "Agreement generated",
-      text: "The agreement is ready for printing and client signature.",
-      confirmButtonColor: "#078b4d",
-    });
+  let approvedBoxText = "OFFER DELIVERED. KAM WILL COLLECT CUSTOMER SIGNATURE & AGREEMENT.";
+  let handoffNoteText = "Record is now available in KAM Task Queue & Record.";
+
+  if (record.workflowState === "PENDING_PROFILE") {
+    approvedBoxText = "CLIENT AGREEMENT ACCEPTED. KAM IS CONFIGURING ACCOUNT PROFILE.";
+    handoffNoteText = "Waiting for KAM to complete final account profile.";
+  } else if (record.workflowState === "ACTIVE") {
+    approvedBoxText = "CUSTOMER PROFILE ACTIVATED & DISTRIBUTED.";
+    handoffNoteText = "The onboarding process is successfully completed.";
   }
 
   return (
@@ -62,16 +53,20 @@ export default function ApprovedOfferActions({ record, offerSent = false, onDocu
           <>
             <p>RATE APPROVED BY LM. PREPARE OFFICIAL LETTERHEAD.</p>
             <div>
-              <button type="button" onClick={generateOfferLetter}><FiMail /> Generate &amp; Email<br />Offer Letter</button>
-              <button type="button" onClick={generateAgreement}><FiFileText /> Generate<br />Agreement</button>
+              <button type="button" onClick={generateOfferLetter}>Generate &amp; Issue<br />Offer Letter <FiArrowRight /></button>
             </div>
           </>
         ) : (
           <>
-            <p>OFFER DELIVERED. KAM WILL COLLECT CUSTOMER SIGNATURE &amp; AGREEMENT.</p>
+            <p>{approvedBoxText}</p>
             <div className="handoff-note">
               <FiCheckCircle />
-              <span>Record is now available in KAM Task Queue &amp; Record.</span>
+              <span>{handoffNoteText}</span>
+            </div>
+            <div>
+              <button type="button" onClick={() => setPreviewOpen(true)}>
+                <FiFileText /> View Offer Letter
+              </button>
             </div>
           </>
         )}
